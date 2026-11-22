@@ -1,5 +1,8 @@
+import json
 from decimal import Decimal
-from typing import Dict, List
+from typing import Dict, List, Optional
+
+from pydantic import Field
 
 from sartorial.schema import Schema
 from sartorial.serialization import Serializable
@@ -47,3 +50,78 @@ def test_custom_type_schema():
     assert n.custom_list[0].value == "v1"
     assert isinstance(n.custom_dict["k1"], CustomTypeA)
     assert n.custom_dict["k1"].value == "v1"
+
+
+def test_aliases():
+    class SubModel(Schema):
+        snake_case: str = Field(alias="snakeCase")
+
+    class Model(Schema):
+        s: str
+        sub_model: Optional[SubModel] = Field(default=None, alias="subModel")
+
+    by_name = Model(s="string", sub_model=SubModel(snake_case="value"))
+    by_alias = Model.from_dict({"s": "string", "subModel": {"snakeCase": "value"}})
+    assert by_name == by_alias
+    assert by_name.sub_model.snake_case == "value"
+    assert by_name.model_extra == {}
+
+    assert by_name.to_dict() == {"s": "string", "subModel": {"snakeCase": "value"}}
+    assert by_name.to_dict(by_alias=False) == {
+        "s": "string",
+        "sub_model": {"snake_case": "value"},
+    }
+    assert json.loads(by_name.to_json()) == by_name.to_dict()
+    assert json.loads(by_name.to_json(by_alias=False)) == by_name.to_dict(
+        by_alias=False
+    )
+    assert Model.from_json(by_name.to_json()) == by_name
+    assert Model.from_json(by_name.to_json(by_alias=False)) == by_name
+
+    by_name.sub_model = None
+    assert by_name.to_dict() == {"s": "string", "subModel": None}
+
+
+def test_exclude_none():
+    class SubModel(Schema):
+        snake_case: Optional[str] = Field(default=None, alias="snakeCase")
+
+    class Model(Schema):
+        s: str
+        i: Optional[int] = None
+        sub_model: Optional[SubModel] = Field(default=None, alias="subModel")
+
+    m = Model(s="string")
+    assert m.to_dict() == {"s": "string", "i": None, "subModel": None}
+    assert m.to_dict(exclude_none=True) == {"s": "string"}
+    assert json.loads(m.to_json(exclude_none=True)) == {"s": "string"}
+    m.sub_model = SubModel()
+    assert m.to_dict(exclude_none=True) == {"s": "string", "subModel": {}}
+
+
+def test_alias_in_json_schema():
+    class CustomTypeB(JSONSchemaFormatted, Serializable):
+        __schema_format__ = "custom-b"
+
+        def __init__(self, value) -> None:
+            self.value = str(value)
+
+        def __str__(self) -> str:
+            return self.value
+
+    class Model(Schema):
+        custom: CustomTypeB
+        custom_value: CustomTypeB = Field(alias="customValue")
+        custom_list: List[CustomTypeB] = Field(alias="customList")
+
+    props = {"type": "string", "format": "custom-b"}
+    assert Model.to_schema_dict()["properties"] == {
+        "custom": props,
+        "customValue": props,
+        "customList": {"type": "array", "items": props},
+    }
+    assert Model.model_json_schema(by_alias=False)["properties"] == {
+        "custom": props,
+        "custom_value": props,
+        "custom_list": {"type": "array", "items": props},
+    }
