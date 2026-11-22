@@ -62,6 +62,7 @@ class Schema(BaseModel):
         extra="allow",
         json_schema_extra=json_schema_extra,
         arbitrary_types_allowed=True,
+        populate_by_name=True,
     )
 
     @classmethod
@@ -78,7 +79,8 @@ class Schema(BaseModel):
         schema.setdefault("properties", {})
         type_hints = get_type_hints(model)
 
-        for name in cls.model_fields:
+        for name, field in cls.model_fields.items():
+            key = field.alias if field.alias in schema["properties"] else name
             field_type = type_hints.get(name)
             outer_field_type = field_type
             if field_type:
@@ -136,9 +138,9 @@ class Schema(BaseModel):
                     props["title"] = field_type.__name__
 
                 if is_array:
-                    schema["properties"][name] = {"type": "array", "items": props}
+                    schema["properties"][key] = {"type": "array", "items": props}
                 else:
-                    schema["properties"][name] = props
+                    schema["properties"][key] = props
 
     @classmethod
     def from_schema_dict(cls, schema: Dict, name: str = Omitted):
@@ -329,11 +331,11 @@ class Schema(BaseModel):
         data = json.loads(data_json)
         return cls.from_dict(data)
 
-    def to_dict(self):
-        return self.model_dump()
+    def to_dict(self, by_alias: bool = True, exclude_none: bool = False):
+        return self.model_dump(by_alias=by_alias, exclude_none=exclude_none)
 
-    def to_json(self):
-        return self.model_dump_json()
+    def to_json(self, by_alias: bool = True, exclude_none: bool = False):
+        return self.model_dump_json(by_alias=by_alias, exclude_none=exclude_none)
 
     @classmethod
     def create_model(cls, model, fields, base=None):
