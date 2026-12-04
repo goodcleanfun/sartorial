@@ -70,7 +70,9 @@ class Schema(BaseModel):
         super().__pydantic_init_subclass__(**kwargs)
         model_fields = cls.model_fields
         for name, field in model_fields.items():
-            setattr(cls, name, AnnotatedFieldInfo(**field._attributes_set, key=name))
+            info = AnnotatedFieldInfo(**field._attributes_set, key=name)
+            info.metadata = list(field.metadata)
+            setattr(cls, name, info)
 
     @classmethod
     def json_schema_extra(
