@@ -1,8 +1,8 @@
 import json
 from decimal import Decimal
-from typing import Dict, List, Optional
+from typing import Annotated, Dict, List, Optional
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from sartorial.schema import Schema
 from sartorial.serialization import Serializable
@@ -125,3 +125,23 @@ def test_alias_in_json_schema():
         "custom_value": props,
         "custom_list": {"type": "array", "items": props},
     }
+
+
+def test_inherited_field_keeps_validators():
+    def none_as_empty(value):
+        return [] if value is None else value
+
+    EmptyIfNone = Annotated[List[int], BeforeValidator(none_as_empty)]
+
+    class Model(Schema):
+        i: EmptyIfNone = Field(default_factory=list)
+
+    class SubModel(Model):
+        s: Optional[str] = None
+
+    class SubSubModel(SubModel):
+        pass
+
+    for cls in (Model, SubModel, SubSubModel):
+        assert cls(i=None).i == []
+        assert cls(i=[1]).i == [1]
