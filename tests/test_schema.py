@@ -1,4 +1,7 @@
 import json
+import subprocess
+import sys
+import textwrap
 from decimal import Decimal
 from typing import Annotated, Dict, List, Optional
 
@@ -145,3 +148,28 @@ def test_inherited_field_keeps_validators():
     for cls in (Model, SubModel, SubSubModel):
         assert cls(i=None).i == []
         assert cls(i=[1]).i == [1]
+
+
+def test_no_warning_for_new_default_in_subclass():
+    code = textwrap.dedent(
+        """
+        from typing import Optional
+
+        from sartorial.schema import Schema
+
+        class Model(Schema):
+            s: Optional[str] = None
+
+        class SubModel(Model):
+            s: Optional[str] = "string"
+
+        assert Model().s is None
+        assert SubModel().s == "string"
+        """
+    )
+    result = subprocess.run(
+        [sys.executable, "-W", "error::UserWarning", "-c", code],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
