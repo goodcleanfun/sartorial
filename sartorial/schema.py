@@ -33,7 +33,6 @@ warnings.filterwarnings(
     "ignore",
     message=r'Field name ".*" shadows an attribute in parent ".*"',
     category=UserWarning,
-    module="pydantic._internal._fields",
 )
 
 
